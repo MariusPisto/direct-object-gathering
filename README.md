@@ -38,7 +38,15 @@ Use one terminal per command.
    ```bash
    ros2 launch foxglove_bridge foxglove_bridge_launch.xml
    ```
-3. Our node:
+3. SLAM (builds the map from the lidar on `/map`; drop `use_sim_time:=True` on the real robot):
+   ```bash
+   ros2 launch slam_toolbox online_async_launch.py use_sim_time:=True
+   ```
+   Drive around with `ros2 run turtlebot3_teleop teleop_keyboard`, then save the map:
+   ```bash
+   ros2 run nav2_map_server map_saver_cli -f ~/map
+   ```
+4. Our node:
    ```bash
    ros2 run dog dog_node
    ```
