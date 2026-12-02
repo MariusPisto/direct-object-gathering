@@ -1,15 +1,3 @@
-"""Minimal py_trees draft (no ROS) of the robot behaviour, highest priority first:
-
-    1. Obstacle close            -> Evitement (safety first, also while going home)
-    2. Needs charge              -> GoHome, then Recharge (stays until the battery is full)
-    3. Acquisition (once)        -> ExploreMap, then GoHome + Recharge
-    4. Search (not found, destinations left)
-                                 -> ComputePath (replanned every tick), FollowPath, Inference,
-                                    then Dance if it is the right object, else NextDestination
-    5. Mission over              -> GoHome
-
-Run inside the ros2 distrobox:  python3 py_trees_draft.py
-"""
 import py_trees
 from py_trees.common import Access, Status
 
