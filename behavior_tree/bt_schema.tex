@@ -1,0 +1,96 @@
+% Behavior tree of py_trees_draft.py, drawn in the Groot2 / BehaviorTree.CPP style.
+% Compile with: lualatex bt_schema.tex
+\documentclass{article}
+\usepackage[a4paper,landscape,margin=1cm]{geometry}
+\usepackage{tikz}
+\usetikzlibrary{graphs,graphdrawing,positioning}
+\usegdlibrary{trees}
+\pagestyle{empty}
+
+\definecolor{ctrl}{HTML}{F4A261}
+\definecolor{condc}{HTML}{8BC34A}
+\definecolor{actc}{HTML}{64B5F6}
+\definecolor{rootc}{HTML}{B0BEC5}
+
+\tikzset{
+  bt/.style={draw=black!70, thick, rounded corners=2mm, font=\sffamily\footnotesize,
+             align=center, minimum height=8mm, minimum width=16mm, inner sep=1.5mm},
+  rootn/.style={bt, fill=rootc},
+  ctrl/.style={bt, fill=ctrl},
+  cond/.style={bt, fill=condc},
+  act/.style={bt, fill=actc},
+  % Groot2-like links: down from the parent, across, then down into the child.
+  link/.style={draw=black!60, thick, rounded corners=1.5mm,
+               to path={(\tikztostart.south) -- ++(0,-4mm) -| (\tikztotarget.north)}},
+}
+% Control node text: icon + BehaviorTree.CPP type in bold, instance name below.
+\newcommand{\rseq}[1]{\textbf{$\rightarrow$ ReactiveSequence}\\#1}
+\newcommand{\mseq}[1]{\textbf{$\rightarrow$ Sequence}\\#1}
+\newcommand{\rfb}[1]{\textbf{? ReactiveFallback}\\#1}
+
+\begin{document}
+\centering
+{\Large\sffamily Behavior tree --- direct-object-gathering}\par\bigskip
+
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}
+\graph[tree layout, level distance=19mm, sibling distance=4mm, edges={link}] {
+  main/"\textbf{ROOT}\\MainTree"[rootn] -> {
+    prio/"\rfb{Priorities}"[ctrl] -> {
+      evit/"\rseq{Evitement}"[ctrl] -> {
+        obst/"ObstacleClose"[cond],
+        avoid/"AvoidObstacle"[act]
+      },
+      bat/"\rseq{Battery}"[ctrl] -> {
+        needs/"NeedsCharge"[cond],
+        h1/"\mseq{HomeToRecharge}"[ctrl] -> {
+          gh1/"GoHome"[act],
+          rc1/"Recharge"[act]
+        }
+      },
+      acq/"\rseq{Acquisition}"[ctrl] -> {
+        notacq/"NotAcquired"[cond],
+        etr/"\mseq{ExploreThenRecharge}"[ctrl] -> {
+          expl/"ExploreMap"[act],
+          h2/"\mseq{HomeAfterExplore}"[ctrl] -> {
+            gh2/"GoHome"[act],
+            rc2/"Recharge"[act]
+          },
+          markacq/"MarkAcquired"[act]
+        }
+      },
+      search/"\rseq{Search}"[ctrl] -> {
+        notfound/"NotFound"[cond],
+        left/"DestinationsLeft"[cond],
+        nav/"\rseq{Navigation}"[ctrl] -> {
+          path/"ComputePath"[act],
+          follow/"FollowPath"[act],
+          infer/"Inference"[act],
+          check/"\rfb{CheckObject}"[ctrl] -> {
+            right/"\rseq{RightObject}"[ctrl] -> {
+              istarget/"IsTarget"[cond],
+              dance/"Dance"[act],
+              markfound/"MarkFound"[act]
+            },
+            next/"NextDestination"[act]
+          }
+        }
+      },
+      over/"MissionOver: GoHome"[act, sibling pre sep=8mm]
+    }
+  }
+};
+\end{tikzpicture}}
+
+\vspace{8mm}
+\begin{tikzpicture}[every node/.style={font=\sffamily\small}]
+  \node[ctrl, minimum width=8mm] (a) {}; \node[right=1mm of a, anchor=west] {Control};
+  \node[cond, minimum width=8mm, right=25mm of a] (b) {}; \node[right=1mm of b, anchor=west] {Condition};
+  \node[act, minimum width=8mm, right=25mm of b] (c) {}; \node[right=1mm of c, anchor=west] {Action};
+  \node[below=4mm of a.south west, anchor=north west, align=left, font=\sffamily\footnotesize] {%
+    \textbf{ReactiveSequence}: re-runs its children from the first one every tick (py\_trees \texttt{Sequence, memory=False}).\\
+    \textbf{Sequence}: resumes at the running child (py\_trees \texttt{Sequence, memory=True}).\\
+    \textbf{ReactiveFallback}: first child that does not fail wins, re-checked every tick (py\_trees \texttt{Selector, memory=False}).\\
+    Children run from left to right.};
+\end{tikzpicture}
+\end{document}
