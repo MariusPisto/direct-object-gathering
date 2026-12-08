@@ -38,7 +38,32 @@ Use one terminal per command.
    ```bash
    ros2 launch foxglove_bridge foxglove_bridge_launch.xml
    ```
-3. Our node:
+3. SLAM (builds the map from the lidar on `/map`; drop `use_sim_time:=True` on the real robot):
+   ```bash
+   ros2 launch slam_toolbox online_async_launch.py use_sim_time:=True
+   ```
+   Drive around with `ros2 run turtlebot3_teleop teleop_keyboard`, then save the map:
+   ```bash
+   ros2 run nav2_map_server map_saver_cli -f ~/map
+   ```
+4. Full map, built automatically (replaces step 3: do not run both). Starts SLAM, Nav2 and the frontier explorer, then the `build_map` behavior tree explores until no frontier is left, saves the map and drives back to where it started (pass `use_sim_time:=false` on the real robot):
+   ```bash
+   ros2 launch dog build_map.launch.py use_sim_time:=true
+   ```
+   Watch the tree live with `py-trees-tree-watcher`. In `turtlebot3_world` the lidar sees the whole arena from the start, so the robot has nothing to explore and stays put; start the simulation with `turtlebot3_house.launch.py` to see it explore.
+
+   Render the tree as an image (writes `build_map.dot`, `.png` and `.svg` in the current folder):
+   ```bash
+   py-trees-render --name build_map dog.tree.create_tree --kwargs '{"robot": null, "config": null}'
+   ```
+5. Our node:
    ```bash
    ros2 run dog dog_node
    ```
+
+## Where to change things (build_map)
+
+- `dog/config/build_map.yaml`: parameters (where the map is saved, tick period).
+- `dog/dog/tree.py`: the tree structure.
+- `dog/dog/behaviours.py`: the leaves. They use only the `robot` object, no ROS.
+- `dog/dog/build_map_node.py`: the `Robot` node, which owns all ROS topics, services, actions and TF, and runs the tree.

@@ -1,0 +1,132 @@
+"""ROS side of the map-building mission: the Robot node and the tree runner."""
+
+from dataclasses import fields
+import math
+import os
+
+from action_msgs.msg import GoalStatus
+from dog.tree import create_tree, MapConfig
+from frontier_exploration_ros2.srv import ControlExploration
+from nav2_msgs.action import NavigateToPose
+import py_trees
+import py_trees_ros
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.task import Future
+from rclpy.time import Time
+from slam_toolbox.srv import SaveMap
+from std_msgs.msg import Empty, String
+from tf2_ros import TransformException
+from tf2_ros.buffer import Buffer
+from tf2_ros.transform_listener import TransformListener
+
+PARAMETER_TYPES = {str: Parameter.Type.STRING, float: Parameter.Type.DOUBLE}
+# frontier_explorer publishes the completion event once, latched.
+LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+
+
+class Robot(Node):
+    """Everything the mission needs from ROS, behind plain methods."""
+
+    def __init__(self):
+        super().__init__('build_map')
+        self.config = MapConfig(**{
+            field.name: self.declare_parameter(field.name, PARAMETER_TYPES[field.type]).value
+            for field in fields(MapConfig)})
+        self.exploration_complete = False
+        self.exploration = self.create_client(ControlExploration, '/control_exploration')
+        self.slam = self.create_client(SaveMap, '/slam_toolbox/save_map')
+        self.navigator = ActionClient(self, NavigateToPose, 'navigate_to_pose')
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.create_subscription(
+            Empty, '/exploration_complete', self.exploration_complete_callback, LATCHED)
+
+    def exploration_complete_callback(self, msg):
+        self.exploration_complete = True
+
+    def pose(self):
+        """Return (x, y, yaw) in the map frame, or None until SLAM localises the robot."""
+        try:
+            transform = self.tf_buffer.lookup_transform('map', 'base_footprint', Time())
+        except TransformException:
+            return None
+        t, q = transform.transform.translation, transform.transform.rotation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        return (t.x, t.y, yaw)
+
+    def start_exploration(self):
+        request = ControlExploration.Request(action=ControlExploration.Request.ACTION_START)
+        return self.call(self.exploration, request, lambda response: response.accepted)
+
+    def save_map(self, path):
+        request = SaveMap.Request(name=String(data=os.path.expanduser(path)))
+        return self.call(
+            self.slam, request,
+            lambda response: response.result == SaveMap.Response.RESULT_SUCCESS)
+
+    def go_to(self, pose):
+        """Send Nav2 to (x, y, yaw); the future resolves to True once it is reached."""
+        if not self.navigator.server_is_ready():
+            return None
+        x, y, yaw = pose
+        goal = NavigateToPose.Goal()
+        goal.pose.header.frame_id = 'map'
+        goal.pose.pose.position.x = x
+        goal.pose.pose.position.y = y
+        goal.pose.pose.orientation.z = math.sin(yaw / 2.0)
+        goal.pose.pose.orientation.w = math.cos(yaw / 2.0)
+        done = Future()
+
+        def on_goal_response(future):
+            handle = future.result()
+            if not handle.accepted:
+                done.set_result(False)
+                return
+            handle.get_result_async().add_done_callback(
+                lambda result: done.set_result(
+                    result.result().status == GoalStatus.STATUS_SUCCEEDED))
+
+        self.navigator.send_goal_async(goal).add_done_callback(on_goal_response)
+        return done
+
+    @staticmethod
+    def call(client, request, is_ok):
+        """Call a service; the future resolves to is_ok(response). None if not available yet."""
+        if not client.service_is_ready():
+            return None
+        done = Future()
+        client.call_async(request).add_done_callback(
+            lambda future: done.set_result(
+                future.result() is not None and is_ok(future.result())))
+        return done
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    robot = Robot()
+    tree = py_trees_ros.trees.BehaviourTree(create_tree(robot, robot.config))
+    tree.setup(node=robot, timeout=15.0)
+    finished = Future()
+
+    def stop_when_finished(tree):
+        if tree.root.status != py_trees.common.Status.RUNNING:
+            finished.set_result(tree.root.status)
+
+    tree.tick_tock(
+        period_ms=1000.0 * robot.config.tick_period, post_tick_handler=stop_when_finished)
+    try:
+        rclpy.spin_until_future_complete(robot, finished)
+        robot.get_logger().info(f'Map building finished: {finished.result()}')
+    except KeyboardInterrupt:
+        pass
+    finally:
+        tree.shutdown()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()
