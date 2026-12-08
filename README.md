@@ -30,10 +30,12 @@ source ~/ros2_turtle/install/setup.bash
 
 Use one terminal per command.
 
-1. Simulation:
+1. Simulation: `turtlebot3_world` with the TurtleBot3 Burger + OAK-D Pro camera, Gazebo and RViz:
    ```bash
-   ros2 launch turtlebot3_gazebo turtlebot3_world.launch.py
+   ros2 launch dog cam.launch.py
    ```
+   Camera image on `/rgb_camera/image`, view it with `ros2 run rqt_image_view rqt_image_view`.
+   
 2. Foxglove bridge (optional, then connect Foxglove to `ws://localhost:8765`):
    ```bash
    ros2 launch foxglove_bridge foxglove_bridge_launch.xml
