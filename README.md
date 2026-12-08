@@ -64,6 +64,9 @@ Use one terminal per command.
 ## Where to change things (build_map)
 
 - `dog/config/build_map.yaml`: parameters (where the map is saved, tick period).
-- `dog/dog/tree.py`: the tree structure.
+- `dog/dog/tree.py`: the tree structures (build map, dance).
 - `dog/dog/behaviours.py`: the leaves. They use only the `robot` object, no ROS.
-- `dog/dog/build_map_node.py`: the `Robot` node, which owns all ROS topics, services, actions and TF, and runs the tree.
+- `dog/dog/robot.py`: the `Robot` node, which owns all ROS topics, services, actions and TF, and `run()`, which ticks a tree.
+- `dog/dog/build_map_node.py`, `dog/dog/dance_node.py`: one small `main()` per mission, picking its tree.
+
+Try the dance alone, with Nav2 already running: `ros2 run dog dance --ros-args -p use_sim_time:=true`.
