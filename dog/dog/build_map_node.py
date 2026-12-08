@@ -14,7 +14,7 @@ def main():
     node = rclpy.create_node('build_map')
     map_path = node.declare_parameter('map_path', os.path.expanduser('~/map')).value
     tree = py_trees_ros.trees.BehaviourTree(create_root(map_path))
-    tree.setup(node=node, timeout=15.0)
+    tree.setup(node=node)  # waits for Nav2's navigate_to_pose server, however long it takes
     finished = Future()
 
     def stop_when_finished(tree):
