@@ -28,6 +28,7 @@ setup(
         'console_scripts': [
             'dog_node = dog.dog_node:main',
             'build_map = dog.build_map_node:main',
+            'dance = dog.dance_node:main',
         ],
     },
 )

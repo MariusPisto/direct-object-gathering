@@ -1,6 +1,7 @@
 """Map-building mission: tree structure and settings (no ROS dependency)."""
 
 from dataclasses import dataclass
+import math
 
 from dog import behaviours as bh
 from py_trees.composites import Sequence
@@ -29,4 +30,16 @@ def create_tree(robot, config):
         bh.WaitUntil('Exploration complete?', lambda: robot.exploration_complete),
         bh.Request('Save map', lambda: robot.save_map(config.map_path)),
         bh.Request('Return to start', lambda: robot.go_to(start.pose)),
+    ])
+
+
+# Relative turns in radians: wiggle left-right-left, then a full turn.
+DANCE_MOVES = (0.5, -1.0, 1.0, -0.5, 2.0 * math.pi)
+
+
+def create_dance(robot):
+    """Build the dance: one Nav2 spin per move, in order."""
+    return Sequence('Dance', memory=True, children=[
+        bh.Request(f'Spin {angle:+.2f} rad', lambda angle=angle: robot.spin(angle))
+        for angle in DANCE_MOVES
     ])

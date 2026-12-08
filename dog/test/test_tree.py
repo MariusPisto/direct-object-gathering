@@ -1,6 +1,6 @@
 """Run the map-building tree against a fake robot."""
 
-from dog.tree import create_tree, MapConfig
+from dog.tree import create_dance, create_tree, DANCE_MOVES, MapConfig
 from py_trees.common import Status
 
 
@@ -42,6 +42,10 @@ class FakeRobot:
         self.calls.append(('go_to', pose))
         return Answer(self.reaches_goal)
 
+    def spin(self, angle):
+        self.calls.append(('spin', angle))
+        return Answer(self.reaches_goal)
+
 
 def make_tree(robot):
     return create_tree(robot, MapConfig(map_path='~/map', tick_period=0.1))
@@ -73,3 +77,19 @@ def test_fails_when_start_is_not_reached():
 
 def test_builds_without_robot():
     assert make_tree(None).name == 'Build map'  # what py-trees-render does
+
+
+def test_dance_spins_through_every_move():
+    robot = FakeRobot()
+    root = create_dance(robot)
+    root.tick_once()
+    assert root.status == Status.SUCCESS
+    assert robot.calls == [('spin', angle) for angle in DANCE_MOVES]
+
+
+def test_dance_stops_when_a_spin_fails():
+    robot = FakeRobot(reaches_goal=False)
+    root = create_dance(robot)
+    root.tick_once()
+    assert root.status == Status.FAILURE
+    assert robot.calls == [('spin', DANCE_MOVES[0])]

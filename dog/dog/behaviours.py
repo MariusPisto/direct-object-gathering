@@ -1,7 +1,7 @@
 """Leaf behaviours of the map-building mission (no ROS dependency).
 
 They only use the robot object, which provides pose(), exploration_complete,
-start_exploration(), save_map(path) and go_to(pose). Requests return None
+start_exploration(), save_map(path), go_to(pose) and spin(angle). Requests return None
 while their server is not available, otherwise a future whose result() is
 True on success.
 """
