@@ -46,7 +46,12 @@ Use one terminal per command.
    ```bash
    ros2 run nav2_map_server map_saver_cli -f ~/map
    ```
-4. Our node:
+4. Full map, built automatically (replaces step 3: do not run both). Starts SLAM, Nav2 and the frontier explorer, then the `build_map` behavior tree explores until no frontier is left and saves the map to `~/map` (pass `use_sim_time:=false` on the real robot):
+   ```bash
+   ros2 launch dog build_map.launch.py use_sim_time:=true map_path:=$HOME/map
+   ```
+   Watch the tree live with `py-trees-tree-watcher`.
+5. Our node:
    ```bash
    ros2 run dog dog_node
    ```
