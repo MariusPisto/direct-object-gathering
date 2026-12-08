@@ -1,7 +1,5 @@
 """Bring up SLAM, Nav2, the frontier explorer and the map-building tree."""
 
-import os
-
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -22,7 +20,6 @@ def generate_launch_description():
     use_sim_time = ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
-        DeclareLaunchArgument('map_path', default_value=os.path.expanduser('~/map')),
         include('slam_toolbox', 'online_async_launch.py',
                 use_sim_time=LaunchConfiguration('use_sim_time')),
         include('nav2_bringup', 'navigation_launch.py',
@@ -47,8 +44,8 @@ def generate_launch_description():
             ]),
         Node(
             package='dog', executable='build_map', output='screen',
-            parameters=[{
-                'use_sim_time': use_sim_time,
-                'map_path': LaunchConfiguration('map_path'),
-            }]),
+            parameters=[
+                PathJoinSubstitution([FindPackageShare('dog'), 'config', 'build_map.yaml']),
+                {'use_sim_time': use_sim_time},
+            ]),
     ])

@@ -1,0 +1,4 @@
+build_map:
+  ros__parameters:
+    map_path: "~/map"   # where slam_toolbox writes map.pgm and map.yaml
+    tick_period: 0.5    # seconds between tree ticks
