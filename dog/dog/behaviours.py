@@ -1,7 +1,8 @@
-"""Leaf behaviours of the map-building mission (no ROS dependency).
+"""Leaf behaviours of the missions (no ROS dependency).
 
 They only use the robot object, which provides pose(), exploration_complete,
-start_exploration(), save_map(path), go_to(pose) and spin(angle). Requests return None
+start_exploration(), save_map(path), go_to(pose), spin(angle),
+set_initial_pose(pose) and navigation_active(). Requests return None
 while their server is not available, otherwise a future whose result() is
 True on success.
 """
@@ -24,6 +25,23 @@ class RecordPose(Behaviour):
             self.feedback_message = 'waiting for pose'
             return Status.RUNNING
         return Status.SUCCESS
+
+
+class SetInitialPose(Behaviour):
+    """Give the localisation the robot's pose until it reports one back."""
+
+    def __init__(self, name, robot, pose):
+        super().__init__(name)
+        self.robot = robot
+        self.pose = pose
+
+    def update(self):
+        if self.robot.pose() is not None:
+            return Status.SUCCESS
+        # Sent again every tick: AMCL ignores it until it is up.
+        self.robot.set_initial_pose(self.pose)
+        self.feedback_message = 'waiting for localisation'
+        return Status.RUNNING
 
 
 class Request(Behaviour):
