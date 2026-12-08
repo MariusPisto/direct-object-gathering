@@ -50,7 +50,7 @@ Use one terminal per command.
    ```bash
    ros2 launch dog build_map.launch.py use_sim_time:=true map_path:=$HOME/map
    ```
-   Watch the tree live with `py-trees-tree-watcher`.
+   Watch the tree live with `py-trees-tree-watcher`. In `turtlebot3_world` the lidar sees the whole arena from the start, so the robot has nothing to explore and stays put; start the simulation with `turtlebot3_house.launch.py` to see it explore.
 5. Our node:
    ```bash
    ros2 run dog dog_node

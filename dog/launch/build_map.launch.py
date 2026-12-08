@@ -19,20 +19,36 @@ def include(package, launch_file, **arguments):
 
 
 def generate_launch_description():
-    use_sim_time = LaunchConfiguration('use_sim_time')
+    use_sim_time = ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('map_path', default_value=os.path.expanduser('~/map')),
-        include('slam_toolbox', 'online_async_launch.py', use_sim_time=use_sim_time),
-        include('nav2_bringup', 'navigation_launch.py', use_sim_time=use_sim_time),
-        # Idle until the tree starts it through the control_exploration service.
-        include('frontier_exploration_ros2', 'frontier_explorer.launch.py',
-                use_sim_time=use_sim_time, autostart='false',
-                control_service_enabled='true'),
+        include('slam_toolbox', 'online_async_launch.py',
+                use_sim_time=LaunchConfiguration('use_sim_time')),
+        include('nav2_bringup', 'navigation_launch.py',
+                use_sim_time=LaunchConfiguration('use_sim_time')),
+        Node(
+            package='frontier_exploration_ros2', executable='frontier_explorer',
+            name='frontier_explorer', output='screen',
+            parameters=[
+                PathJoinSubstitution(
+                    [FindPackageShare('frontier_exploration_ros2'), 'config', 'params.yaml']),
+                # What the build_map tree relies on; set here so a different
+                # params.yaml cannot silently break it.
+                {
+                    'use_sim_time': use_sim_time,
+                    'autostart': False,  # the tree starts it via /control_exploration
+                    'control_service_enabled': True,
+                    'completion_event_enabled': True,  # the tree waits on /exploration_complete
+                    'completion_event_topic': 'exploration_complete',
+                    'return_to_start_on_complete': False,
+                    'map_qos_durability': 'transient_local',
+                },
+            ]),
         Node(
             package='dog', executable='build_map', output='screen',
             parameters=[{
-                'use_sim_time': ParameterValue(use_sim_time, value_type=bool),
+                'use_sim_time': use_sim_time,
                 'map_path': LaunchConfiguration('map_path'),
             }]),
     ])
