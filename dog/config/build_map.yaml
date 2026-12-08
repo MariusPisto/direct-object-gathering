@@ -1,4 +1,4 @@
 build_map:
   ros__parameters:
-    map_path: "~/DOG_RESSOURCE/map"   # slam_toolbox writes map.pgm and map.yaml there; patrol loads them
+    map_path: "~/DOG_RESSOURCES/map"   # slam_toolbox writes map.pgm and map.yaml there; patrol loads them
     tick_period: 0.5    # seconds between tree ticks

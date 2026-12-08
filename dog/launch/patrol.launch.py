@@ -17,7 +17,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument(
-            'resources_dir', default_value=os.path.expanduser('~/DOG_RESSOURCE'),
+            'resources_dir', default_value=os.path.expanduser('~/DOG_RESSOURCES'),
             description='Folder with map.yaml, map.pgm and positions.yaml'),
         # map_server + AMCL + navigation
         IncludeLaunchDescription(

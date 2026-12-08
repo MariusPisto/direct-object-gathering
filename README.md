@@ -44,7 +44,7 @@ Use one terminal per command.
    ```
    Drive around with `ros2 run turtlebot3_teleop teleop_keyboard`, then save the map:
    ```bash
-   mkdir -p ~/DOG_RESSOURCE && ros2 run nav2_map_server map_saver_cli -f ~/DOG_RESSOURCE/map
+   mkdir -p ~/DOG_RESSOURCES && ros2 run nav2_map_server map_saver_cli -f ~/DOG_RESSOURCES/map
    ```
 4. Full map, built automatically (replaces step 3: do not run both). Starts SLAM, Nav2 and the frontier explorer, then the `build_map` behavior tree explores until no frontier is left, saves the map and drives back to where it started (pass `use_sim_time:=false` on the real robot):
    ```bash
@@ -60,7 +60,7 @@ Use one terminal per command.
    ```bash
    ros2 launch dog patrol.launch.py use_sim_time:=true
    ```
-   Everything is read from `~/DOG_RESSOURCE` (change it with `resources_dir:=/other/folder`):
+   Everything is read from `~/DOG_RESSOURCES` (change it with `resources_dir:=/other/folder`):
    - `map.yaml`, `map.pgm`: the map, written there by step 4.
    - `positions.yaml`: `start` (where the robot is at launch, and where it returns) and the list of `positions` to visit, as `{x, y, yaw}` in the map frame (metres, radians). `(0, 0, 0)` is where the map was built from.
 
