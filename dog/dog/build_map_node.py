@@ -1,7 +1,7 @@
 """Map-building mission: explore, save the map, return to start."""
 
 from dog.robot import Robot, run
-from dog.tree import create_tree, MapConfig
+from dog.trees.build_map import create_tree, MapConfig
 import rclpy
 
 

@@ -44,7 +44,7 @@ Use one terminal per command.
    ```
    Drive around with `ros2 run turtlebot3_teleop teleop_keyboard`, then save the map:
    ```bash
-   ros2 run nav2_map_server map_saver_cli -f ~/map
+   mkdir -p ~/DOG_RESSOURCES && ros2 run nav2_map_server map_saver_cli -f ~/DOG_RESSOURCES/map
    ```
 4. Full map, built automatically (replaces step 3: do not run both). Starts SLAM, Nav2 and the frontier explorer, then the `build_map` behavior tree explores until no frontier is left, saves the map and drives back to where it started (pass `use_sim_time:=false` on the real robot):
    ```bash
@@ -54,19 +54,29 @@ Use one terminal per command.
 
    Render the tree as an image (writes `build_map.dot`, `.png` and `.svg` in the current folder):
    ```bash
-   py-trees-render --name build_map dog.tree.create_tree --kwargs '{"robot": null, "config": null}'
+   py-trees-render --name build_map dog.trees.build_map.create_tree --kwargs '{"robot": null, "config": null}'
    ```
-5. Our node:
+5. Patrol on the saved map (needs the simulation from step 1, not step 3 or 4). Nav2 loads the map with AMCL, then the `patrol` tree visits every position of `positions.yaml` in order, returns to `start` and stops:
+   ```bash
+   ros2 launch dog patrol.launch.py use_sim_time:=true
+   ```
+   Everything is read from `~/DOG_RESSOURCES` (change it with `resources_dir:=/other/folder`):
+   - `map.yaml`, `map.pgm`: the map, written there by step 4.
+   - `positions.yaml`: `start` (where the robot is at launch, and where it returns) and the list of `positions` to visit, as `{x, y, yaw}` in the map frame (metres, radians). `(0, 0, 0)` is where the map was built from.
+
+   If a position cannot be reached, the patrol stops there.
+6. Our node:
    ```bash
    ros2 run dog dog_node
    ```
 
-## Where to change things (build_map)
+## Where to change things
 
 - `dog/config/build_map.yaml`: parameters (where the map is saved, tick period).
-- `dog/dog/tree.py`: the tree structures (build map, dance).
+- `dog/launch/patrol.launch.py`: patrol parameters (resources folder, tick period).
+- `dog/dog/trees/`: one tree structure per mission (`build_map.py`, `dance.py`, `patrol.py`).
 - `dog/dog/behaviours.py`: the leaves. They use only the `robot` object, no ROS.
 - `dog/dog/robot.py`: the `Robot` node, which owns all ROS topics, services, actions and TF, and `run()`, which ticks a tree.
-- `dog/dog/build_map_node.py`, `dog/dog/dance_node.py`: one small `main()` per mission, picking its tree.
+- `dog/dog/build_map_node.py`, `dog/dog/dance_node.py`, `dog/dog/patrol_node.py`: one small `main()` per mission, picking its tree.
 
 Try the dance alone, with Nav2 already running: `ros2 run dog dance --ros-args -p use_sim_time:=true`.

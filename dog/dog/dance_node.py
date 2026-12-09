@@ -1,7 +1,7 @@
 """Dance mission: wiggle and turn in place (needs Nav2 running)."""
 
 from dog.robot import Robot, run
-from dog.tree import create_dance
+from dog.trees.dance import create_dance
 import rclpy
 
 

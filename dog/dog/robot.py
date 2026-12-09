@@ -6,6 +6,7 @@ import os
 
 from action_msgs.msg import GoalStatus
 from frontier_exploration_ros2.srv import ControlExploration
+from geometry_msgs.msg import Pose, PoseWithCovarianceStamped
 from nav2_msgs.action import NavigateToPose, Spin
 import py_trees
 import py_trees_ros
@@ -18,6 +19,7 @@ from rclpy.task import Future
 from rclpy.time import Time
 from slam_toolbox.srv import SaveMap
 from std_msgs.msg import Empty, String
+from std_srvs.srv import Trigger
 from tf2_ros import TransformException
 from tf2_ros.buffer import Buffer
 from tf2_ros.transform_listener import TransformListener
@@ -37,6 +39,11 @@ class Robot(Node):
         self.slam = self.create_client(SaveMap, '/slam_toolbox/save_map')
         self.navigator = ActionClient(self, NavigateToPose, 'navigate_to_pose')
         self.spinner = ActionClient(self, Spin, 'spin')
+        self.initial_pose = self.create_publisher(PoseWithCovarianceStamped, '/initialpose', 1)
+        self.navigation_state = self.create_client(
+            Trigger, '/lifecycle_manager_navigation/is_active')
+        self.navigation_query = None
+        self.navigation_ready = False
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.create_subscription(
@@ -46,7 +53,7 @@ class Robot(Node):
         self.exploration_complete = True
 
     def pose(self):
-        """Return (x, y, yaw) in the map frame, or None until SLAM localises the robot."""
+        """Return (x, y, yaw) in the map frame, or None until SLAM or AMCL localises the robot."""
         try:
             transform = self.tf_buffer.lookup_transform('map', 'base_footprint', Time())
         except TransformException:
@@ -60,20 +67,43 @@ class Robot(Node):
         return self.call(self.exploration, request, lambda response: response.accepted)
 
     def save_map(self, path):
-        request = SaveMap.Request(name=String(data=os.path.expanduser(path)))
+        path = os.path.expanduser(path)
+        # slam_toolbox does not create missing folders
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        request = SaveMap.Request(name=String(data=path))
         return self.call(
             self.slam, request,
             lambda response: response.result == SaveMap.Response.RESULT_SUCCESS)
 
+    def navigation_active(self):
+        """True once Nav2 reports all its servers active; goals sent earlier are rejected."""
+        query = self.navigation_query
+        if self.navigation_ready or not self.navigation_state.service_is_ready():
+            return self.navigation_ready
+        if query is not None and query.done():
+            self.navigation_ready = query.result() is not None and query.result().success
+            query = None
+        if query is None and not self.navigation_ready:
+            query = self.navigation_state.call_async(Trigger.Request())
+        self.navigation_query = query
+        return self.navigation_ready
+
+    def set_initial_pose(self, pose):
+        """Tell AMCL the robot is at (x, y, yaw) in the map frame."""
+        msg = PoseWithCovarianceStamped()
+        msg.header.frame_id = 'map'
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.pose.pose = to_pose(pose)
+        # AMCL's default initial spread: 0.5 m on x and y, 15 degrees on yaw
+        msg.pose.covariance[0] = msg.pose.covariance[7] = 0.25
+        msg.pose.covariance[35] = 0.0685
+        self.initial_pose.publish(msg)
+
     def go_to(self, pose):
         """Send Nav2 to (x, y, yaw); the future resolves to True once it is reached."""
-        x, y, yaw = pose
         goal = NavigateToPose.Goal()
         goal.pose.header.frame_id = 'map'
-        goal.pose.pose.position.x = x
-        goal.pose.pose.position.y = y
-        goal.pose.pose.orientation.z = math.sin(yaw / 2.0)
-        goal.pose.pose.orientation.w = math.cos(yaw / 2.0)
+        goal.pose.pose = to_pose(pose)
         return self.send_goal(self.navigator, goal)
 
     def spin(self, angle):
@@ -117,6 +147,17 @@ class Robot(Node):
         return config_class(**{
             field.name: self.declare_parameter(field.name, PARAMETER_TYPES[field.type]).value
             for field in fields(config_class)})
+
+
+def to_pose(pose):
+    """(x, y, yaw) to a geometry_msgs Pose."""
+    x, y, yaw = pose
+    msg = Pose()
+    msg.position.x = x
+    msg.position.y = y
+    msg.orientation.z = math.sin(yaw / 2.0)
+    msg.orientation.w = math.cos(yaw / 2.0)
+    return msg
 
 
 def run(robot, root, tick_period):

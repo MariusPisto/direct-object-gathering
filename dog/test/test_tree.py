@@ -1,6 +1,8 @@
-"""Run the map-building tree against a fake robot."""
+"""Run the mission trees against a fake robot."""
 
-from dog.tree import create_dance, create_tree, DANCE_MOVES, MapConfig
+from dog.trees.build_map import create_tree, MapConfig
+from dog.trees.dance import create_dance, DANCE_MOVES
+from dog.trees.patrol import create_patrol_tree, PatrolConfig
 from py_trees.common import Status
 
 
@@ -93,3 +95,55 @@ def test_dance_stops_when_a_spin_fails():
     root.tick_once()
     assert root.status == Status.FAILURE
     assert robot.calls == [('spin', DANCE_MOVES[0])]
+
+
+class PatrolRobot(FakeRobot):
+
+    def __init__(self, reaches_goal=True):
+        super().__init__(reaches_goal)
+        self.localised = False
+
+    def pose(self):
+        return (0.0, 0.0, 0.0) if self.localised else None
+
+    def set_initial_pose(self, pose):
+        self.calls.append(('initial_pose', pose))
+
+    def navigation_active(self):
+        return self.servers_up
+
+
+def make_patrol_tree(robot, tmp_path):
+    (tmp_path / 'positions.yaml').write_text(
+        'start: {x: 0.5, y: 0.0}\n'
+        'positions:\n'
+        '  - {x: 1.0, y: 2.0, yaw: 0.5}\n'
+        '  - {x: -1.0, y: 0.0}\n')
+    return create_patrol_tree(robot, PatrolConfig(resources_dir=str(tmp_path), tick_period=0.1))
+
+
+def test_patrol_visits_every_position_then_returns_to_start(tmp_path):
+    robot = PatrolRobot()
+    root = make_patrol_tree(robot, tmp_path)
+    root.tick_once()
+    assert root.status == Status.RUNNING  # AMCL not localised yet
+    assert robot.calls == [('initial_pose', (0.5, 0.0, 0.0))]
+    robot.localised = True
+    root.tick_once()
+    assert root.status == Status.RUNNING  # Nav2 not active yet
+    assert len(robot.calls) == 1
+    robot.servers_up = True
+    root.tick_once()
+    assert root.status == Status.SUCCESS
+    assert robot.calls[1:] == [
+        ('go_to', (1.0, 2.0, 0.5)), ('go_to', (-1.0, 0.0, 0.0)), ('go_to', (0.5, 0.0, 0.0))]
+
+
+def test_patrol_stops_when_a_position_is_not_reached(tmp_path):
+    robot = PatrolRobot(reaches_goal=False)
+    robot.localised = True
+    robot.servers_up = True
+    root = make_patrol_tree(robot, tmp_path)
+    root.tick_once()
+    assert root.status == Status.FAILURE
+    assert robot.calls == [('go_to', (1.0, 2.0, 0.5))]
