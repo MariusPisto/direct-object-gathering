@@ -1,0 +1,9 @@
+# Environnement Python 3.9 (Windows) pour tester le modèle sur le Coral USB
+# Versions testées et fonctionnelles. Installation : pip install -r requirements.txt
+--extra-index-url https://google-coral.github.io/py-repo/
+pycoral==2.0.0
+tflite-runtime==2.5.0.post1
+numpy==1.26.4
+opencv-python==4.11.0.86
+pillow==11.3.0
+depthai==3.13.0

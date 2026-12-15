@@ -1,0 +1,5 @@
+coral39/
+venv/
+.venv/
+__pycache__/
+resultat_*.jpg
