@@ -14,6 +14,8 @@ ROS 2 project for a TurtleBot3 Burger. Our code lives in the `dog` package.
   export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
   ```
 
+On the robot's Raspberry Pi, follow [os/README.md](os/README.md) instead.
+
 ## Install
 
 ```bash
