@@ -12,6 +12,8 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/launch', ['launch/build_map.launch.py', 'launch/patrol.launch.py', 'launch/cam.launch.py']),
         ('share/' + package_name + '/config', ['config/build_map.yaml']),
+        ('share/' + package_name + '/models', ['models/yolov8_pc.onnx']),
+        ('share/' + package_name + '/pictures', ['pictures/mouse.jpg']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -30,6 +32,7 @@ setup(
             'build_map = dog.build_map_node:main',
             'dance = dog.dance_node:main',
             'patrol = dog.patrol_node:main',
+            'detect = dog.detect_node:main',
         ],
     },
 )
