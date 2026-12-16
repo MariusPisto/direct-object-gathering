@@ -1,4 +1,5 @@
-"""Leaf behaviours of the missions (no ROS dependency).
+"""
+Leaf behaviours of the missions (no ROS dependency).
 
 They only use the robot object, which provides pose(), exploration_complete,
 start_exploration(), save_map(path), go_to(pose), spin(angle),
@@ -146,7 +147,8 @@ class NextPosition(Behaviour):
 
 
 class LookAround(Behaviour):
-    """Turn step by step until the camera sees something: SUCCESS, seen holds its classes.
+    """
+    Turn step by step until the camera sees something: SUCCESS, seen holds its classes.
 
     FAILURE after a full turn with nothing seen, or if a turn fails.
     """

@@ -19,7 +19,8 @@ class Detector:
         self.iou = iou
 
     def __call__(self, rgb):
-        """Detect in an RGB image: [(class, confidence, xmin, ymin, xmax, ymax)].
+        """
+        Detect in an RGB image: [(class, confidence, xmin, ymin, xmax, ymax)].
 
         The box is normalized (0 to 1) in the centre square crop, as the OAK gives it.
         """

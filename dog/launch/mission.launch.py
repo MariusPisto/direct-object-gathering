@@ -1,4 +1,5 @@
-"""The whole mission: navigation stack, then the dog node and its mission tree.
+"""
+The whole mission: navigation stack, then the dog node and its mission tree.
 
 With a saved map: Nav2 + AMCL on it. Without one: SLAM, Nav2 and the frontier explorer
 (build_map.launch.py without its tree), and the mission builds and saves the map first.

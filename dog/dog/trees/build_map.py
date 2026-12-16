@@ -13,7 +13,8 @@ class MapConfig:
 
 
 def create_tree(robot, config):
-    """Build the mission tree.
+    """
+    Build the mission tree.
 
     Build map (sequence)
       record start pose -> start exploration -> exploration complete?

@@ -1,4 +1,5 @@
-"""Object positions, clicked on the map: kept here so they outlive a mission restart.
+"""
+Object positions, clicked on the map: kept here so they outlive a mission restart.
 
 RViz "Publish Point" and Foxglove's point tool both publish on /clicked_point. A click
 adds a position, or removes the one clicked on (behaviours.toggle_position). The list

@@ -1,4 +1,5 @@
-"""The whole mission in one tree (no ROS dependency).
+"""
+The whole mission in one tree (no ROS dependency).
 
 Map ready -> record start -> learn the object shown to the camera -> visit the clicked
 positions until the camera sees that object there -> dance -> return to start.
@@ -18,7 +19,8 @@ def map_saved(config):
 
 
 def create_mission(robot, config):
-    """Build the mission tree; config is a build_map.MapConfig.
+    """
+    Build the mission tree; config is a build_map.MapConfig.
 
     Mission (sequence)
       Map ready (selector)

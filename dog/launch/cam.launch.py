@@ -1,4 +1,5 @@
-"""turtlebot3_world with the camera robot (OAK-D Pro) from gerald-rocher/Turtlebot3.
+"""
+turtlebot3_world with the camera robot (OAK-D Pro) from gerald-rocher/Turtlebot3.
 
 Pictures of a mouse, a remote and a bottle hang on the obstacles in front of the robot;
 start.jpg (the object to find, shown to the robot) waits outside the arena. Drag any of
@@ -28,7 +29,8 @@ def include(package, path, **arguments):
 
 
 def picture(name, x, y, facing=None):
-    """Spawn a 30 x 40 cm photo on the obstacle at (x, y), facing yaw facing (radians).
+    """
+    Spawn a 30 x 40 cm photo on the obstacle at (x, y), facing yaw facing (radians).
 
     By default it faces the robot's start.
     """

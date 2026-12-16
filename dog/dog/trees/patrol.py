@@ -26,7 +26,8 @@ def load_positions(path):
 
 
 def create_patrol_tree(robot, config):
-    """Build the patrol tree.
+    """
+    Build the patrol tree.
 
     Patrol (sequence)
       set initial pose -> navigation active? -> go to position 1 -> ... -> go to position N

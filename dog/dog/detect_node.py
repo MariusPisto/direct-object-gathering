@@ -1,4 +1,5 @@
-"""Simulated OAK camera: detect on the Gazebo image, publish only the detections.
+"""
+Simulated OAK camera: detect on the Gazebo image, publish only the detections.
 
 Like the real camera, one prediction per interval on the latest image, and a message
 each time, even with no detection. Boxes are normalized (0 to 1) in the centre square
