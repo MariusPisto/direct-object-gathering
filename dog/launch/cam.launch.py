@@ -1,7 +1,9 @@
 """turtlebot3_world with the camera robot (OAK-D Pro) from gerald-rocher/Turtlebot3.
 
-Pictures of a mouse, a remote and a bottle hang on the obstacles in front of the robot,
-and the detect node plays the OAK camera: it publishes only the detections, on /detections.
+Pictures of a mouse, a remote and a bottle hang on the obstacles in front of the robot;
+start.jpg (the object to find, shown to the robot) waits outside the arena. Drag any of
+them in Gazebo to place them.
+The detect node plays the OAK camera: it publishes only the detections, on /detections.
 """
 import math
 import os
@@ -25,9 +27,13 @@ def include(package, path, **arguments):
         launch_arguments=arguments.items())
 
 
-def picture(name, x, y):
-    """Spawn a 30 x 40 cm photo on the obstacle at (x, y), facing the robot's start."""
-    toward_start = math.atan2(START[1] - y, START[0] - x)
+def picture(name, x, y, facing=None):
+    """Spawn a 30 x 40 cm photo on the obstacle at (x, y), facing yaw facing (radians).
+
+    By default it faces the robot's start.
+    """
+    if facing is None:
+        facing = math.atan2(START[1] - y, START[0] - x)
     texture = os.path.join(get_package_share_directory('dog'), 'pictures', name + '.jpg')
     box = '<geometry><box><size>0.01 0.3 0.4</size></box></geometry>'
     sdf = (f'<sdf version="1.6"><model name="{name}"><static>true</static><link name="link">'
@@ -39,9 +45,9 @@ def picture(name, x, y):
     # 0.16 m out from the centre clears the obstacle (radius 0.15)
     return Node(package='ros_gz_sim', executable='create', output='screen',
                 arguments=['-name', name, '-string', sdf,
-                           '-x', str(x + 0.16 * math.cos(toward_start)),
-                           '-y', str(y + 0.16 * math.sin(toward_start)), '-z', '0.21',
-                           '-Y', str(toward_start + math.pi)])
+                           '-x', str(x + 0.16 * math.cos(facing)),
+                           '-y', str(y + 0.16 * math.sin(facing)), '-z', '0.21',
+                           '-Y', str(facing + math.pi)])
 
 
 def generate_launch_description():
@@ -65,6 +71,8 @@ def generate_launch_description():
         picture('mouse', -1.1, 0.0),
         picture('remote', -1.1, -1.1),
         picture('bottle', -1.1, 1.1),
+        # outside the arena, facing -x: dragged in front of the robot, it faces the camera
+        picture('start', 3.5, -0.5, facing=math.pi),
         Node(package='dog', executable='detect', output='screen',
              parameters=[{'use_sim_time': True}]),
         Node(package='rviz2', executable='rviz2', name='rviz2', output='screen', condition=gui,

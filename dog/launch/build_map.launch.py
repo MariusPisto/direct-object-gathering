@@ -2,6 +2,7 @@
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -20,6 +21,8 @@ def generate_launch_description():
     use_sim_time = ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true'),
+        DeclareLaunchArgument('run_tree', default_value='true',
+                              description='Start the build_map tree (mission.launch.py does not)'),
         include('slam_toolbox', 'online_async_launch.py',
                 use_sim_time=LaunchConfiguration('use_sim_time')),
         include('nav2_bringup', 'navigation_launch.py',
@@ -44,6 +47,7 @@ def generate_launch_description():
             ]),
         Node(
             package='dog', executable='build_map', output='screen',
+            condition=IfCondition(LaunchConfiguration('run_tree')),
             parameters=[
                 PathJoinSubstitution([FindPackageShare('dog'), 'config', 'build_map.yaml']),
                 {'use_sim_time': use_sim_time},

@@ -1,7 +1,9 @@
 """Run the mission trees against a fake robot."""
 
+from dog.behaviours import LookAround, toggle_position
 from dog.trees.build_map import create_tree, MapConfig
 from dog.trees.dance import create_dance, DANCE_MOVES
+from dog.trees.mission import create_mission
 from dog.trees.patrol import create_patrol_tree, PatrolConfig
 from py_trees.common import Status
 
@@ -147,3 +149,90 @@ def test_patrol_stops_when_a_position_is_not_reached(tmp_path):
     root.tick_once()
     assert root.status == Status.FAILURE
     assert robot.calls == [('go_to', (1.0, 2.0, 0.5))]
+
+
+class MissionRobot(PatrolRobot):
+    """At start; the camera sees `shown`, then what `views` says for each position reached."""
+
+    def __init__(self, positions, views, reaches_goal=True):
+        super().__init__(reaches_goal)
+        self.localised = self.servers_up = True
+        self.positions = positions
+        self.views = views
+        self.seen = None
+
+    def go_to(self, pose):
+        self.seen = self.views.get(pose, [])
+        return super().go_to(pose)
+
+    def now(self):
+        return 0.0
+
+    def seen_since(self, since):
+        return self.seen
+
+
+def make_mission(robot, tmp_path):
+    (tmp_path / 'map.yaml').write_text('saved')
+    return create_mission(robot, MapConfig(map_path=str(tmp_path / 'map'), tick_period=0.1))
+
+
+def test_mission_visits_positions_until_it_sees_the_target(tmp_path):
+    robot = MissionRobot([(1.0, 0.0, 0.0), (2.0, 0.0, 0.0)],
+                         {(1.0, 0.0, 0.0): ['remote'], (2.0, 0.0, 0.0): ['bottle', 'pen']})
+    root = make_mission(robot, tmp_path)
+    root.tick_once()
+    assert root.status == Status.RUNNING
+    assert root.tip().feedback_message == 'show me the object'
+    robot.seen = ['bottle']
+    root.tick_once()
+    assert root.status == Status.RUNNING  # remote at the first position: try the next
+    root.tick_once()
+    assert root.status == Status.SUCCESS
+    assert robot.calls == [
+        ('go_to', (1.0, 0.0, 0.0)), ('go_to', (2.0, 0.0, 0.0)),
+        *[('spin', angle) for angle in DANCE_MOVES], ('go_to', (0.0, 0.0, 0.0))]
+
+
+def test_mission_waits_for_positions(tmp_path):
+    robot = MissionRobot([], {(1.0, 0.0, 0.0): ['bottle']})
+    robot.seen = ['bottle']
+    root = make_mission(robot, tmp_path)
+    root.tick_once()
+    assert root.status == Status.RUNNING
+    assert root.tip().name == 'Next position'
+    robot.positions.append((1.0, 0.0, 0.0))
+    root.tick_once()
+    assert root.status == Status.SUCCESS
+
+
+def test_mission_builds_the_map_when_none_is_saved(tmp_path):
+    robot = MissionRobot([], {})
+    root = create_mission(robot, MapConfig(map_path=str(tmp_path / 'map'), tick_period=0.1))
+    root.tick_once()
+    assert robot.calls == ['start']
+
+
+def test_mission_builds_without_robot():
+    assert create_mission(None, None).name == 'Mission'  # what py-trees-render does
+
+
+def test_look_around_fails_after_a_full_turn():
+    robot = MissionRobot([], {})
+    robot.seen = []
+    look = LookAround('Look around', robot)
+    for _ in range(LookAround.TURNS):
+        look.tick_once()
+        assert look.status == Status.RUNNING
+    look.tick_once()
+    assert look.status == Status.FAILURE
+    assert len(robot.calls) == LookAround.TURNS
+
+
+def test_click_adds_a_position_and_a_click_on_it_removes_it():
+    positions = []
+    toggle_position(positions, 1.0, 2.0)
+    toggle_position(positions, 3.0, 0.0)
+    assert positions == [(1.0, 2.0, 0.0), (3.0, 0.0, 0.0)]
+    toggle_position(positions, 1.1, 2.1)
+    assert positions == [(3.0, 0.0, 0.0)]

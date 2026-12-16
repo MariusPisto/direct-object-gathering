@@ -74,19 +74,26 @@ Use one terminal per command.
    - `positions.yaml`: `start` (where the robot is at launch, and where it returns) and the list of `positions` to visit, as `{x, y, yaw}` in the map frame (metres, radians). `(0, 0, 0)` is where the map was built from.
 
    If a position cannot be reached, the patrol stops there.
-6. Our node:
+6. The whole mission, in one tree (needs the simulation from step 1 only, not steps 3 to 5; pass `use_sim_time:=false` on the real robot):
    ```bash
-   ros2 run dog dog_node
+   ros2 launch dog mission.launch.py use_sim_time:=true
    ```
+   If `~/DOG_RESSOURCES/map.yaml` exists (change it with `map_path:=/folder/name`, no extension), Nav2 loads it with AMCL and the robot must start where the map was built from. Otherwise the launch starts SLAM, Nav2 and the frontier explorer, and the robot first builds and saves the map, then drives back to where it started. Then:
+   1. **Mark the objects:** click where each object is with RViz's "Publish Point" tool or Foxglove's 3D panel "Publish point" tool. Both publish on `/clicked_point`, in any frame. The `positions` node (started by this launch) converts each click to the map frame and keeps the list, latched on `/object_positions` (`PoseArray`), so the clicks survive a crash of the mission node. Click near the object, not on it (an obstacle cell is not a reachable goal). Numbered spheres on `/object_markers` show the list. Clicking on a sphere (within 0.3 m) removes it, so to move one, click it, then click the new spot. You can add positions while the robot searches.
+   2. **Show the object:** hold it in front of the camera. In simulation, drag `start.jpg` (it waits outside the arena, at `x = 3.5`) in front of the robot with Gazebo's translate tool. The first class detected becomes the target.
+   3. The robot visits the positions in order. At each one it turns in 45° steps until the camera sees something. If that is the target, it dances and returns to start (the mission ends). Otherwise, or if a position is unreachable, it goes to the next one. When none are left, it waits for more clicks.
+
+   Follow it on `/robot_status` (current step and what it waits for): `ros2 topic echo /robot_status`. Render the tree with `py-trees-render --name mission dog.trees.mission.create_mission --kwargs '{"robot": null, "config": null}'`.
 
 ## Where to change things
 
 - `dog/config/build_map.yaml`: parameters (where the map is saved, tick period).
 - `dog/launch/patrol.launch.py`: patrol parameters (resources folder, tick period).
-- `dog/dog/trees/`: one tree structure per mission (`build_map.py`, `dance.py`, `patrol.py`).
+- `dog/dog/trees/`: one tree structure per mission (`build_map.py`, `dance.py`, `patrol.py`). `mission.py` is the whole mission and reuses the `build_map` and `dance` trees.
+- `dog/launch/mission.launch.py`: picks the saved map or SLAM, then starts `positions` (`dog/dog/positions_node.py`, the clicked object positions) and `dog_node` (the mission).
 - `dog/dog/behaviours.py`: the leaves. They use only the `robot` object, no ROS.
 - `dog/dog/robot.py`: the `Robot` node, which owns all ROS topics, services, actions and TF, and `run()`, which ticks a tree.
 - `dog/dog/detector.py`: the detector (crop, model, boxes), no ROS. `dog/dog/detect_node.py`: the `detect` node around it (`interval_ms`, `confidence`, `model` parameters). `models/yolov8_pc.pt` is the trained model, `dog/models/yolov8_pc.onnx` its export: `yolo export model=models/yolov8_pc.pt format=onnx imgsz=320 opset=12`, then copy it to `dog/models/`.
-- `dog/dog/build_map_node.py`, `dog/dog/dance_node.py`, `dog/dog/patrol_node.py`: one small `main()` per mission, picking its tree.
+- `dog/dog/dog_node.py`, `dog/dog/build_map_node.py`, `dog/dog/dance_node.py`, `dog/dog/patrol_node.py`: one small `main()` per mission, picking its tree.
 
 Try the dance alone, with Nav2 already running: `ros2 run dog dance --ros-args -p use_sim_time:=true`.
