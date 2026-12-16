@@ -13,7 +13,7 @@ setup(
         ('share/' + package_name + '/launch', ['launch/build_map.launch.py', 'launch/patrol.launch.py', 'launch/cam.launch.py']),
         ('share/' + package_name + '/config', ['config/build_map.yaml']),
         ('share/' + package_name + '/models', ['models/yolov8_pc.onnx']),
-        ('share/' + package_name + '/pictures', ['pictures/mouse.jpg']),
+        ('share/' + package_name + '/pictures', ['pictures/mouse.jpg', 'pictures/remote.jpg', 'pictures/bottle.jpg']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,

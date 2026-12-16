@@ -38,7 +38,7 @@ Use one terminal per command.
    ```
    Camera image on `/rgb_camera/image`, view it with `ros2 run rqt_image_view rqt_image_view`.
 
-   The launch also starts the `detect` node, which plays the real OAK camera: it runs the YOLOv8 model (`mouse`, `pen`, `remote`, `bottle`) on the image every 100 ms and publishes only the results, on `/detections` (`vision_msgs/Detection2DArray`, boxes normalized 0 to 1 in the centre square of the image). A photo of a mouse hangs on an obstacle in front of the robot: turn it about 35° left with `teleop_keyboard`, then watch:
+   The launch also starts the `detect` node, which plays the real OAK camera: it runs the YOLOv8 model (`mouse`, `pen`, `remote`, `bottle`) on the image every 100 ms and publishes only the results, on `/detections` (`vision_msgs/Detection2DArray`, boxes normalized 0 to 1 in the centre square of the image). Photos hang on the obstacles in front of the robot, each facing where it starts: turn it with `teleop_keyboard` about 30° left for the mouse, 35° right for the remote or 60° left for the bottle (further away: drive closer if it is not detected), then watch:
    ```bash
    ros2 topic echo /detections
    ```
