@@ -1,13 +1,15 @@
 # Détection sur Raspberry Pi 4 : OAK-D (simple caméra) -> CPU de la Pi (TFLite INT8) -> détections
 # Même réglages caméra et même pilotage que le script OAK (inférence sur la caméra) :
 #   capteur 1352x1012 @ sensorFps, recadrage centre 320x320 fait par la caméra,
-#   un "robinet" (nœud Script) dans la caméra ne laisse passer qu'une image par intervalle.
+#   sélection des images (nœud Script) dans la caméra : une image gardée par intervalle.
+# Le modèle peut être donné par son seul nom : il est alors cherché dans modeles/.
 # Usage :
 #   python3 -u test_pi_live.py yolov8n_320_pi_int8.tflite              (OAK-D, 1 prédiction / 100 ms)
 #   python3 -u test_pi_live.py yolov8n_320_pi_int8.tflite oak 33       (le plus souvent possible)
-#   python3 -u test_pi_live.py yolov8n_320_pi_int8.tflite webcam 100   (webcam USB, robinet côté Pi)
+#   python3 -u test_pi_live.py yolov8n_320_pi_int8.tflite webcam 100   (webcam USB, sélection côté Pi)
 #   python3 -u test_pi_live.py yolov8n_320_pi_int8.tflite oak 100 15   (capteur à 15 FPS au lieu de 30)
 # Commandes terminal (puis Entrée) : on | off | i <ms> | q   (Ctrl+C marche aussi)
+import os
 import sys
 import time
 import queue
@@ -22,7 +24,18 @@ confThresh = 0.5
 iouThresh = 0.5
 nbThreads = 4                   # 4 coeurs Cortex-A72 sur la Pi 4
 
+# --- Recherche du modèle : chemin donné, sinon modeles/ à côté du script ou dans le dossier parent (~/bench) ---
+scriptDir = os.path.dirname(os.path.abspath(__file__))
 modelPath = sys.argv[1]
+if not os.path.exists(modelPath):
+    for d in (scriptDir, os.path.dirname(scriptDir)):
+        if os.path.exists(os.path.join(d, 'modeles', modelPath)):
+            modelPath = os.path.join(d, 'modeles', modelPath)
+            break
+    else:
+        sys.exit(f'Modèle introuvable : {sys.argv[1]}')
+if 'edgetpu' in os.path.basename(modelPath) or not modelPath.endswith('.tflite'):
+    sys.exit('Ce script ne gère que les .tflite sur le CPU de la Pi : utiliser script_central_pi.py pour le Coral, l\'ONNX ou l\'OAK-D')
 source = sys.argv[2] if len(sys.argv) > 2 else 'oak'
 
 # Réglages du pilotage (identiques au script OAK)
@@ -58,7 +71,10 @@ def runModel(img320):
     if inp['dtype'] != np.float32:
         scale, zp = inp['quantization']
         x = np.clip(np.round(x / scale + zp), np.iinfo(inp['dtype']).min, np.iinfo(inp['dtype']).max)
-    interpreter.set_tensor(inp['index'], x.astype(inp['dtype'])[None])
+    x = x[None]
+    if inp['shape'][1] == 3:                              # modèle en NCHW (canaux en premier)
+        x = np.ascontiguousarray(x.transpose(0, 3, 1, 2))
+    interpreter.set_tensor(inp['index'], x.astype(inp['dtype']))
     t1 = time.perf_counter()
     interpreter.invoke()
     t2 = time.perf_counter()
@@ -122,10 +138,11 @@ threading.Thread(target=readKeyboard, daemon=True).start()
 if source == 'oak':
     import depthai as dai
 
-    # Robinet exécuté DANS la caméra : ne laisse passer qu'une image par intervalle
+    # Sélection des images, exécutée DANS la caméra : garde une image par intervalle et jette les autres
     scriptCode = """
 import time
 intervalS = %f
+marginS = %f
 last = 0.0
 while True:
     ctrl = node.inputs['ctrl'].tryGet()
@@ -136,10 +153,10 @@ while True:
         time.sleep(0.002)
         continue
     now = time.time()
-    if now - last >= intervalS:
+    if now - last >= intervalS - marginS:
         last = now
         node.outputs['out'].send(frame)
-""" % (intervalMs / 1000.0)
+""" % (intervalMs / 1000.0, 0.5 / sensorFps)      # marge = demi-période capteur
 
     pipeline = dai.Pipeline()
     # Même pipeline que le script OAK : capteur 1352x1012, recadrage centre 320x320
@@ -176,7 +193,7 @@ while True:
         ctrl.setStartStreaming() if on else ctrl.setStopStreaming()
         qCtrl.send(ctrl)
 else:
-    # Webcam : pas de nœud Script possible, le robinet est fait côté Pi
+    # Webcam : pas de nœud Script possible, la sélection des images est faite côté Pi
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         sys.exit('Webcam introuvable')
@@ -186,7 +203,7 @@ else:
     def getFrame():
         global tLastSent
         ok, frame = cap.read()
-        if not ok or time.perf_counter() - tLastSent < intervalMs / 1000:
+        if not ok or time.perf_counter() - tLastSent < (intervalMs - 500 / sensorFps) / 1000:
             return None, None
         tLastSent = time.perf_counter()
         return centerCrop320(frame), None
@@ -294,3 +311,5 @@ if infList:
     print(f'  Température SoC : début {tempStart} °C -> fin {piTemp()} °C | {piFreq()} MHz | {piThrottled()}')
 if source == 'oak':
     pipeline.stop()
+sys.stdout.flush()
+os._exit(0)   # sortie immédiate : évite l'erreur de fin due au thread qui lit le clavier
