@@ -1,25 +1,42 @@
 import os
 import sys
 
+# Fichier à charger pour chaque modèle et chaque mode (un modèle n'existe pas forcément dans tous les modes)
 MODELS = {
-    '-pi': 'yolov8n_320_pi_int8.tflite',       # TFLite INT8 (full_integer_quant)
-    '-coral': 'yolov8n_coral_edgetpu.tflite',  # même modèle compilé par edgetpu_compiler
-    '-oak': 'yolov8_oak.rvc_v2.tar.xz',        # archive Luxonis pour la puce de l'OAK-D (RVC2)
+    '-yolov8n': {
+        '-pi': 'yolov8n_320_pi_int8.tflite',       # TFLite INT8 (full_integer_quant)
+        '-coral': 'yolov8n_coral_edgetpu.tflite',  # même modèle compilé par edgetpu_compiler
+        '-oak': 'yolov8_oak.rvc_v2.tar.xz',        # archive Luxonis pour la puce de l'OAK-D (RVC2)
+        '-onnx': 'yolov8n_320_pi_fp32.onnx',       # ONNX FP32 pour ONNX Runtime
+    },
+    '-yolov11n': {
+        '-onnx': 'yolo11n_320_pi_fp32.onnx',       # ONNX FP32 pour ONNX Runtime
+    },
 }
-NAMES = {'-pi': 'CPU Pi (TFLite)', '-coral': 'Coral (Edge TPU)', '-oak': 'OAK-D (Myriad X)'}
+NAMES = {'-pi': 'CPU Pi (TFLite INT8)', '-onnx': 'CPU Pi (ONNX Runtime FP32)',
+         '-coral': 'Coral (Edge TPU)', '-oak': 'OAK-D (Myriad X)'}
+USAGE = ('Usage : python3 -u script_central_pi.py -yolov8n|-yolov11n -pi|-onnx|-coral|-oak oak|webcam '
+         '[intervalle_ms] [fps_capteur]')
 
-# --- Lecture des arguments ---
-if len(sys.argv) < 3 or sys.argv[1] not in MODELS or sys.argv[2] not in ('oak', 'webcam'):
-    sys.exit('Usage : python3 -u script_central_pi.py -pi|-coral|-oak oak|webcam [intervalle_ms] [fps_capteur]')
-mode = sys.argv[1]
-source = sys.argv[2]
-intervalMs = int(sys.argv[3]) if len(sys.argv) > 3 else 200
-sensorFps = int(sys.argv[4]) if len(sys.argv) > 4 else 10
+# --- Lecture des arguments : les options en "-" (modèle, mode) puis source, intervalle, FPS ---
+flags = [a for a in sys.argv[1:] if a.startswith('-')]
+args = [a for a in sys.argv[1:] if not a.startswith('-')]
+modelFlags = [f for f in flags if f in MODELS]
+modeFlags = [f for f in flags if f in NAMES]
+if len(modelFlags) != 1 or len(modeFlags) != 1 or len(flags) != 2 or not args or args[0] not in ('oak', 'webcam'):
+    sys.exit(USAGE)
+modelName, mode = modelFlags[0], modeFlags[0]
+if mode not in MODELS[modelName]:
+    sys.exit(f'{modelName} n\'est pas disponible en {mode}. Modes possibles : {" ".join(MODELS[modelName])}')
+source = args[0]
+intervalMs = int(args[1]) if len(args) > 1 else 200
+sensorFps = int(args[2]) if len(args) > 2 else 10
 if mode == '-oak' and source != 'oak':
     sys.exit('Le mode -oak fait l\'inférence dans la caméra : la source doit être oak')
 
+modelFile = MODELS[modelName][mode]
 scriptDir = os.path.dirname(os.path.abspath(__file__))
-modelPath = os.path.join(scriptDir, MODELS[mode])
+modelPath = os.path.join(scriptDir, modelFile)
 if not os.path.exists(modelPath):
     sys.exit(f'Modèle introuvable : {modelPath}')
 
@@ -47,12 +64,19 @@ nbThreads = 4                   # 4 coeurs Cortex-A72 sur la Pi 4
 intervalMin = int(1000 / sensorFps)
 intervalMax = 10000
 
-# --- Chargement du modèle (modes -pi et -coral : inférence sur la Pi ou le Coral) ---
+# --- Chargement du modèle (tous les modes sauf -oak : inférence sur la Pi ou le Coral) ---
 if mode == '-coral':
     from tflite_runtime.interpreter import Interpreter, load_delegate
     runtimeName = 'tflite_runtime'
     interpreter = Interpreter(model_path=modelPath, num_threads=nbThreads,
                               experimental_delegates=[load_delegate('libedgetpu.so.1')])
+elif mode == '-onnx':
+    import onnxruntime as ort
+    runtimeName = f'onnxruntime {ort.__version__}'
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = nbThreads
+    session = ort.InferenceSession(modelPath, opts, providers=['CPUExecutionProvider'])
+    inName = session.get_inputs()[0].name
 elif mode == '-pi':
     try:
         from ai_edge_litert.interpreter import Interpreter
@@ -64,13 +88,14 @@ elif mode == '-pi':
 else:
     runtimeName = 'DepthAI'
 
-if mode != '-oak':
+if mode == '-onnx':
+    inp = {'dtype': np.float32}
+elif mode != '-oak':
     interpreter.allocate_tensors()
     inp = interpreter.get_input_details()[0]
     out = interpreter.get_output_details()[0]
-    print(f'Mode {mode} : {NAMES[mode]} via {runtimeName} | modèle {MODELS[mode]} | entrée {inp["dtype"].__name__}')
-else:
-    print(f'Mode {mode} : {NAMES[mode]} via {runtimeName} | modèle {MODELS[mode]}')
+inTxt = f' | entrée {inp["dtype"].__name__}' if mode != '-oak' else ''
+print(f'{modelName[1:]} | mode {mode} : {NAMES[mode]} via {runtimeName} | fichier {modelFile}{inTxt}')
 
 
 def centerCrop320(frame):
@@ -82,22 +107,27 @@ def centerCrop320(frame):
 
 
 def runModel(img320):
-    """Prétraitement + inférence (CPU ou Coral) + décodage/NMS. Renvoie les détections et les temps (ms).
+    """Prétraitement + inférence (CPU, ONNX Runtime ou Coral) + décodage/NMS. Renvoie les détections et les temps (ms).
     Détections : (classe, confiance, xmin, ymin, xmax, ymax) en coordonnées normalisées 0-1."""
     t0 = time.perf_counter()
     x = cv2.cvtColor(img320, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
-    if inp['dtype'] != np.float32:
-        scale, zp = inp['quantization']
-        x = np.clip(np.round(x / scale + zp), np.iinfo(inp['dtype']).min, np.iinfo(inp['dtype']).max)
-    interpreter.set_tensor(inp['index'], x.astype(inp['dtype'])[None])
-    t1 = time.perf_counter()
-    interpreter.invoke()
-    t2 = time.perf_counter()
-
-    y = interpreter.get_tensor(out['index']).astype(np.float32)
-    if out['dtype'] != np.float32:
-        scale, zp = out['quantization']
-        y = (y - zp) * scale
+    if mode == '-onnx':
+        x = np.ascontiguousarray(x.transpose(2, 0, 1)[None])   # ONNX attend du NCHW (canaux en premier)
+        t1 = time.perf_counter()
+        y = session.run(None, {inName: x})[0].astype(np.float32)
+        t2 = time.perf_counter()
+    else:
+        if inp['dtype'] != np.float32:
+            scale, zp = inp['quantization']
+            x = np.clip(np.round(x / scale + zp), np.iinfo(inp['dtype']).min, np.iinfo(inp['dtype']).max)
+        interpreter.set_tensor(inp['index'], x.astype(inp['dtype'])[None])
+        t1 = time.perf_counter()
+        interpreter.invoke()
+        t2 = time.perf_counter()
+        y = interpreter.get_tensor(out['index']).astype(np.float32)
+        if out['dtype'] != np.float32:
+            scale, zp = out['quantization']
+            y = (y - zp) * scale
     y = y[0]
     if y.shape[0] > y.shape[1]:
         y = y.T
@@ -175,7 +205,7 @@ while True:
 """ % (intervalMs / 1000.0, 0.5 / sensorFps)      # marge = demi-période capteur (sinon on rate l'image pile à l'heure)
 
     pipeline = dai.Pipeline()
-    # Même pipeline pour les 3 modes : capteur 1352x1012, recadrage centre 320x320 fait par la caméra
+    # Même pipeline pour tous les modes : capteur 1352x1012, recadrage centre 320x320 fait par la caméra
     camera = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_A,
                                                     sensorResolution=(1352, 1012),
                                                     sensorFps=sensorFps)
@@ -342,7 +372,7 @@ except KeyboardInterrupt:
 
 # --- Résumé ---
 skip = 10 if nbPred > 20 else 0                              # on ignore les 10 premières (chauffe)
-print(f'\n{NAMES[mode]} ({mode}) sur {nbPred - skip} images | modèle {MODELS[mode]} | '
+print(f'\n{modelName[1:]} | {NAMES[mode]} ({mode}) sur {nbPred - skip} images | fichier {modelFile} | '
       f'source {source}, capteur {sensorFps} FPS, dernier intervalle {intervalMs} ms')
 if infList:
     preArr, infArr, postArr = (np.array(l[skip:]) for l in (preList, infList, postList))
