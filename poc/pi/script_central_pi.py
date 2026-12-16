@@ -1,21 +1,23 @@
 import os
 import sys
 
-# Fichier à charger pour chaque modèle et chaque mode (un modèle n'existe pas forcément dans tous les modes)
+# Fichier à charger (dans modeles/) pour chaque modèle et chaque mode (un modèle n'existe pas forcément dans tous les modes)
 MODELS = {
     '-yolov8n': {
         '-pi': 'yolov8n_320_pi_int8.tflite',       # TFLite INT8 (full_integer_quant)
+        '-pi32': 'yolov8n_320_pi_fp32.tflite',     # TFLite FP32 (best_float32)
         '-coral': 'yolov8n_coral_edgetpu.tflite',  # même modèle compilé par edgetpu_compiler
         '-oak': 'yolov8_oak.rvc_v2.tar.xz',        # archive Luxonis pour la puce de l'OAK-D (RVC2)
         '-onnx': 'yolov8n_320_pi_fp32.onnx',       # ONNX FP32 pour ONNX Runtime
     },
     '-yolov11n': {
+        '-pi32': 'yolo11n_320_pi_fp32.tflite',     # TFLite FP32 (best_float32)
         '-onnx': 'yolo11n_320_pi_fp32.onnx',       # ONNX FP32 pour ONNX Runtime
     },
 }
-NAMES = {'-pi': 'CPU Pi (TFLite INT8)', '-onnx': 'CPU Pi (ONNX Runtime FP32)',
+NAMES = {'-pi': 'CPU Pi (TFLite INT8)', '-pi32': 'CPU Pi (TFLite FP32)', '-onnx': 'CPU Pi (ONNX Runtime FP32)',
          '-coral': 'Coral (Edge TPU)', '-oak': 'OAK-D (Myriad X)'}
-USAGE = ('Usage : python3 -u script_central_pi.py -yolov8n|-yolov11n -pi|-onnx|-coral|-oak oak|webcam '
+USAGE = ('Usage : python3 -u script_central_pi.py -yolov8n|-yolov11n -pi|-pi32|-onnx|-coral|-oak oak|webcam '
          '[intervalle_ms] [fps_capteur]')
 
 # --- Lecture des arguments : les options en "-" (modèle, mode) puis source, intervalle, FPS ---
@@ -36,7 +38,7 @@ if mode == '-oak' and source != 'oak':
 
 modelFile = MODELS[modelName][mode]
 scriptDir = os.path.dirname(os.path.abspath(__file__))
-modelPath = os.path.join(scriptDir, modelFile)
+modelPath = os.path.join(scriptDir, 'modeles', modelFile)
 if not os.path.exists(modelPath):
     sys.exit(f'Modèle introuvable : {modelPath}')
 
@@ -77,7 +79,7 @@ elif mode == '-onnx':
     opts.intra_op_num_threads = nbThreads
     session = ort.InferenceSession(modelPath, opts, providers=['CPUExecutionProvider'])
     inName = session.get_inputs()[0].name
-elif mode == '-pi':
+elif mode in ('-pi', '-pi32'):
     try:
         from ai_edge_litert.interpreter import Interpreter
         runtimeName = 'ai_edge_litert'
@@ -95,6 +97,8 @@ elif mode != '-oak':
     inp = interpreter.get_input_details()[0]
     out = interpreter.get_output_details()[0]
 inTxt = f' | entrée {inp["dtype"].__name__}' if mode != '-oak' else ''
+if mode not in ('-oak', '-onnx'):
+    inTxt += f' {"x".join(str(d) for d in inp["shape"])}'
 print(f'{modelName[1:]} | mode {mode} : {NAMES[mode]} via {runtimeName} | fichier {modelFile}{inTxt}')
 
 
@@ -120,7 +124,10 @@ def runModel(img320):
         if inp['dtype'] != np.float32:
             scale, zp = inp['quantization']
             x = np.clip(np.round(x / scale + zp), np.iinfo(inp['dtype']).min, np.iinfo(inp['dtype']).max)
-        interpreter.set_tensor(inp['index'], x.astype(inp['dtype'])[None])
+        x = x[None]
+        if inp['shape'][1] == 3:                              # modèle en NCHW (canaux en premier)
+            x = np.ascontiguousarray(x.transpose(0, 3, 1, 2))
+        interpreter.set_tensor(inp['index'], x.astype(inp['dtype']))
         t1 = time.perf_counter()
         interpreter.invoke()
         t2 = time.perf_counter()
@@ -184,7 +191,7 @@ threading.Thread(target=readKeyboard, daemon=True).start()
 if source == 'oak':
     import depthai as dai
 
-    # Robinet exécuté DANS la caméra : ne laisse passer qu'une image par intervalle
+    # Sélection des images, exécutée DANS la caméra : garde une image par intervalle et jette les autres
     scriptCode = """
 import time
 intervalS = %f
@@ -256,7 +263,7 @@ while True:
         ctrl.setStartStreaming() if on else ctrl.setStopStreaming()
         qCtrl.send(ctrl)
 else:
-    # Webcam : pas de nœud Script possible, le robinet est fait côté Pi
+    # Webcam : pas de nœud Script possible, la sélection des images est faite côté Pi
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         sys.exit('Webcam introuvable')
