@@ -1,9 +1,9 @@
 """
 turtlebot3_world with the camera robot (OAK-D Pro) from gerald-rocher/Turtlebot3.
 
-Pictures of a mouse, a remote and a bottle hang on the obstacles in front of the robot;
-start.jpg (the object to find, shown to the robot) waits outside the arena. Drag any of
-them in Gazebo to place them.
+Pictures of a mouse, a remote and a bottle hang on the walls, facing the centre, the
+bottle farthest from the start; start.jpg (the object to find, shown to the robot) waits
+outside the arena. Drag any of them in Gazebo to place them.
 The detect node plays the OAK camera: it publishes only the detections, on /detections.
 """
 import math
@@ -70,11 +70,12 @@ def generate_launch_description():
                 use_sim_time='true'),
         include('turtlebot3_gazebo', 'projects/projects_spawn_turtlebot3_bucket.launch.py',
                 x_pose=str(START[0]), y_pose=str(START[1])),
-        picture('mouse', -1.1, 0.0),
-        picture('remote', -1.1, -1.1),
-        picture('bottle', -1.1, 1.1),
-        # outside the arena, facing -x: dragged in front of the robot, it faces the camera
-        picture('start', 3.5, -0.5, facing=math.pi),
+        # on the inner walls (a hexagon, flat sides 2.54 m from the centre)
+        picture('mouse', 0.0, -2.54, facing=math.pi / 2),  # bottom wall, 2.7 m from start
+        picture('remote', 0.0, 2.54, facing=-math.pi / 2),  # top wall, 3.5 m
+        picture('bottle', 2.2, 1.27, facing=-5 * math.pi / 6),  # far upper-right wall, 4.4 m
+        # behind the left wall, facing -x: dragged in front of the robot, it faces the camera
+        picture('start', -4.0, -0.5, facing=math.pi),
         Node(package='dog', executable='detect', output='screen',
              parameters=[{'use_sim_time': True}]),
         Node(package='rviz2', executable='rviz2', name='rviz2', output='screen', condition=gui,

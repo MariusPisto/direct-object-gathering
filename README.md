@@ -38,7 +38,7 @@ Use one terminal per command.
    ```
    Camera image on `/rgb_camera/image`, view it with `ros2 run rqt_image_view rqt_image_view`.
 
-   The launch also starts the `detect` node, which plays the real OAK camera: it runs the YOLOv8 model (`mouse`, `pen`, `remote`, `bottle`) on the image every 100 ms and publishes only the results, on `/detections` (`vision_msgs/Detection2DArray`, boxes normalized 0 to 1 in the centre square of the image). Photos hang on the obstacles in front of the robot, each facing where it starts: turn it with `teleop_keyboard` about 30° left for the mouse, 35° right for the remote or 60° left for the bottle (further away: drive closer if it is not detected), then watch:
+   The launch also starts the `detect` node, which plays the real OAK camera: it runs the YOLOv8 model (`mouse`, `pen`, `remote`, `bottle`) on the image every 100 ms and publishes only the results, on `/detections` (`vision_msgs/Detection2DArray`, boxes normalized 0 to 1 in the centre square of the image). Photos hang on the walls, facing the centre: the mouse on the bottom wall `(0, -2.4)`, the remote on the top wall `(0, 2.4)` and the bottle the farthest from the start, on the upper-right wall `(2.1, 1.2)` (Gazebo coordinates). Drive close with `teleop_keyboard` (a picture must fill most of the image to be detected), then watch:
    ```bash
    ros2 topic echo /detections
    ```
@@ -80,7 +80,7 @@ Use one terminal per command.
    ```
    If `~/DOG_RESSOURCES/map.yaml` exists (change it with `map_path:=/folder/name`, no extension), Nav2 loads it with AMCL and the robot must start where the map was built from. Otherwise the launch starts SLAM, Nav2 and the frontier explorer, and the robot first builds and saves the map, then drives back to where it started. Then:
    1. **Mark the objects:** click where each object is with RViz's "Publish Point" tool or Foxglove's 3D panel "Publish point" tool. Both publish on `/clicked_point`, in any frame. The `positions` node (started by this launch) converts each click to the map frame and keeps the list, latched on `/object_positions` (`PoseArray`), so the clicks survive a crash of the mission node. Click near the object, not on it (an obstacle cell is not a reachable goal). Numbered spheres on `/object_markers` show the list. Clicking on a sphere (within 0.3 m) removes it, so to move one, click it, then click the new spot. You can add positions while the robot searches.
-   2. **Show the object:** hold it in front of the camera. In simulation, drag `start.jpg` (it waits outside the arena, at `x = 3.5`) in front of the robot with Gazebo's translate tool. The first class detected becomes the target.
+   2. **Show the object:** hold it in front of the camera. In simulation, drag `start.jpg` (it waits behind the left wall, at `x = -4.2`) in front of the robot with Gazebo's translate tool. The first class detected becomes the target.
    3. The robot visits the positions in order. At each one it turns in 45° steps until the camera sees something. If that is the target, it dances and returns to start (the mission ends). Otherwise, or if a position is unreachable, it goes to the next one. When none are left, it waits for more clicks.
 
    Follow it on `/robot_status` (current step and what it waits for): `ros2 topic echo /robot_status`. Render the tree with `py-trees-render --name mission dog.trees.mission.create_mission --kwargs '{"robot": null, "config": null}'`.
