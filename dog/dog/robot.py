@@ -99,7 +99,7 @@ class Robot(Node):
             lambda response: response.result == SaveMap.Response.RESULT_SUCCESS)
 
     def navigation_active(self):
-        """True once Nav2 reports all its servers active; goals sent earlier are rejected."""
+        """Return True once Nav2 reports all its servers active (earlier goals are rejected)."""
         query = self.navigation_query
         if self.navigation_ready or not self.navigation_state.service_is_ready():
             return self.navigation_ready
