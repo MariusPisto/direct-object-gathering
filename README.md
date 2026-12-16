@@ -14,6 +14,8 @@ ROS 2 project for a TurtleBot3 Burger. Our code lives in the `dog` package.
   export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
   ```
 
+On the robot's Raspberry Pi, follow [os/README.md](os/README.md) instead.
+
 ## Install
 
 ```bash
@@ -35,7 +37,12 @@ Use one terminal per command.
    ros2 launch dog cam.launch.py
    ```
    Camera image on `/rgb_camera/image`, view it with `ros2 run rqt_image_view rqt_image_view`.
-   
+
+   The launch also starts the `detect` node, which plays the real OAK camera: it runs the YOLOv8 model (`mouse`, `pen`, `remote`, `bottle`) on the image every 100 ms and publishes only the results, on `/detections` (`vision_msgs/Detection2DArray`, boxes normalized 0 to 1 in the centre square of the image). Photos hang on the obstacles in front of the robot, each facing where it starts: turn it with `teleop_keyboard` about 30° left for the mouse, 35° right for the remote or 60° left for the bottle (further away: drive closer if it is not detected), then watch:
+   ```bash
+   ros2 topic echo /detections
+   ```
+
 2. Foxglove bridge (optional, then connect Foxglove to `ws://localhost:8765`):
    ```bash
    ros2 launch foxglove_bridge foxglove_bridge_launch.xml
@@ -79,6 +86,7 @@ Use one terminal per command.
 - `dog/dog/trees/`: one tree structure per mission (`build_map.py`, `dance.py`, `patrol.py`).
 - `dog/dog/behaviours.py`: the leaves. They use only the `robot` object, no ROS.
 - `dog/dog/robot.py`: the `Robot` node, which owns all ROS topics, services, actions and TF, and `run()`, which ticks a tree.
+- `dog/dog/detector.py`: the detector (crop, model, boxes), no ROS. `dog/dog/detect_node.py`: the `detect` node around it (`interval_ms`, `confidence`, `model` parameters). `models/yolov8_pc.pt` is the trained model, `dog/models/yolov8_pc.onnx` its export: `yolo export model=models/yolov8_pc.pt format=onnx imgsz=320 opset=12`, then copy it to `dog/models/`.
 - `dog/dog/build_map_node.py`, `dog/dog/dance_node.py`, `dog/dog/patrol_node.py`: one small `main()` per mission, picking its tree.
 
 Try the dance alone, with Nav2 already running: `ros2 run dog dance --ros-args -p use_sim_time:=true`.
